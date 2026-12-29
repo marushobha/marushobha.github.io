@@ -93,7 +93,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px
         <h2>Product Inventory & Size-wise Stock</h2>
         <button id="refreshProductsBtn" class="secondary">Refresh List</button>
       </div>
-      <p class="muted">Manage stock quantities per size (XS, S, M, L), edit catalog items, and manage product images.</p>
+      <p class="muted">Manage stock quantities per size (XS, S, M, L), hide/show items on the website, and edit catalog details.</p>
       
       <!-- Add/Edit Form -->
       <form id="productForm" style="background:#fdfcfb;border:1px solid #e8e0d7;padding:16px;border-radius:12px;margin-bottom:20px">
@@ -186,7 +186,6 @@ const firebaseConfig = {
 const OWNER_UID = "RKTOLCgYgCYnVZnr8ufBoC8dKUt2";
 const WORKER_URL = "https://marushobha-delhivery.marushobha-jj.workers.dev/";
 
-// The 9 default products on your website
 const fixedProducts = [
   { id: "fixed-1", name: "Boat-Neck Halter Dress", price: "COMING SOON", collection: "Western Collection", colour: "Floral", fabric: "Not specified", stock: { XS: 5, S: 5, M: 5, L: 5 }, img: "assets/products/boat-neck-halter-dress/boat-neck-halter-dress-main.jpeg", description: "A floral-print dress featuring a halter neckline with a back-neck tie, a fitted waist, and a flared skirt for a playful and elegant look." },
   { id: "fixed-2", name: "Mustard Muse Shirt", price: "COMING SOON", collection: "Western Collection", colour: "Mustard", fabric: "Handwoven cotton", stock: { XS: 5, S: 5, M: 5, L: 5 }, img: "assets/products/mustard-muse-shirt/mustard-muse-shirt-main.jpeg", description: "A mustard-checkered shirt made from handwoven cotton, featuring a contrasting brown pocket, wooden buttons, statement flared cuffs, and brown piping." },
@@ -253,7 +252,7 @@ async function verifyOwnerWithWorker(user) {
   }
 
   if (user.uid !== OWNER_UID) {
-    throw new Error("This Google account is not the designated Marushobha owner account.");
+    throw new Error(`UID mismatch: signed in as ${user.uid}, expected ${OWNER_UID}.`);
   }
 }
 
@@ -297,15 +296,20 @@ async function loadProducts() {
     const snap = await getDocs(query(collection(db, "products"), orderBy("name")));
     const dbProducts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     
-    // Merge fixed catalog with Firestore overrides/additions
+    // Merge fixed catalog with Firestore overrides by matching prod_X, fixed-X, or name
     products = fixedProducts.map(fp => {
-      const found = dbProducts.find(dp => dp.name === fp.name || dp.id === fp.id);
-      return found ? { ...fp, ...found } : fp;
+      const overrideId = fp.id.replace("fixed-", "prod_");
+      const found = dbProducts.find(dp => dp.id === overrideId || dp.id === fp.id || dp.name === fp.name);
+      return found ? { ...fp, ...found, id: fp.id } : fp;
     });
 
     // Add any extra custom Firestore products that aren't in fixed list
     dbProducts.forEach(dp => {
-      if (!products.some(p => p.id === dp.id || p.name === dp.name)) {
+      const matchesFixed = fixedProducts.some(fp => {
+        const overrideId = fp.id.replace("fixed-", "prod_");
+        return dp.id === overrideId || dp.id === fp.id || dp.name === fp.name;
+      });
+      if (!matchesFixed) {
         products.push(dp);
       }
     });
@@ -313,7 +317,8 @@ async function loadProducts() {
     $("totalProductsCount").textContent = products.length;
     renderProducts();
   } catch (e) { 
-    console.error("Products load error:", e); 
+    console.error("Products load error:", e);
+    status("Products load error: " + e.message);
     products = [...fixedProducts];
     $("totalProductsCount").textContent = products.length;
     renderProducts();
@@ -326,7 +331,10 @@ async function loadOrders() {
     orders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     $("totalOrdersCount").textContent = orders.length;
     renderOrders();
-  } catch (e) { console.error("Orders load error:", e); }
+  } catch (e) {
+    console.error("Orders load error:", e);
+    status("Orders load error: " + e.message);
+  }
 }
 
 async function loadWishlists() {
@@ -335,7 +343,10 @@ async function loadWishlists() {
     wishlists = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     $("totalWishlistsCount").textContent = wishlists.length;
     renderWishlists();
-  } catch (e) { console.error("Wishlists load error:", e); }
+  } catch (e) {
+    console.error("Wishlists load error:", e);
+    status("Wishlists load error: " + e.message);
+  }
 }
 
 function renderOrders() {
@@ -369,18 +380,30 @@ function renderOrders() {
       <td>${itemsDetails}</td>
       <td><strong>₹${Number(o.totalAmount || o.amount || 0).toLocaleString("en-IN")}</strong></td>
       <td>${statusBadge}</td>
-      <td>
-        <div class="actions">
-          <button class="success" onclick="updateOrderStatus('${o.id}', 'Approved')">Approve</button>
-          <button class="secondary" onclick="updateOrderStatus('${o.id}', 'Shipped')">Mark Shipped</button>
-        </div>
-      </td>
+      <td></td>
     `;
+
+    const actionCell = tr.lastElementChild;
+    const actionsDiv = document.createElement("div");
+    actionsDiv.className = "actions";
+
+    const approveBtn = document.createElement("button");
+    approveBtn.className = "success";
+    approveBtn.textContent = "Approve";
+    approveBtn.addEventListener("click", () => updateOrderStatus(o.id, "Approved"));
+
+    const shipBtn = document.createElement("button");
+    shipBtn.className = "secondary";
+    shipBtn.textContent = "Mark Shipped";
+    shipBtn.addEventListener("click", () => updateOrderStatus(o.id, "Shipped"));
+
+    actionsDiv.append(approveBtn, shipBtn);
+    actionCell.append(actionsDiv);
     body.append(tr);
   }
 }
 
-window.updateOrderStatus = async function(orderId, newStatus) {
+async function updateOrderStatus(orderId, newStatus) {
   if (!currentUser || currentUser.uid !== OWNER_UID) return status("Owner sign-in required.");
   try {
     await updateDoc(doc(db, "orders", orderId), { status: newStatus, updatedAt: serverTimestamp() });
@@ -389,7 +412,7 @@ window.updateOrderStatus = async function(orderId, newStatus) {
   } catch (e) {
     status("Failed to update status: " + e.message);
   }
-};
+}
 
 function renderWishlists() {
   const body = $("wishlistRows"); body.replaceChildren();
@@ -412,12 +435,20 @@ function renderProducts() {
     const tr = document.createElement("tr");
     const imgTd = document.createElement("td");
     const displayImg = p.img || p.imageUrl || (p.images?.[0]?.src);
-    if (displayImg) { const img = document.createElement("img"); img.className="product-img"; img.src=displayImg; img.alt=p.name; imgTd.append(img); }
-    else imgTd.textContent = "—";
+    if (displayImg) {
+      const img = document.createElement("img");
+      img.className = "product-img";
+      img.src = displayImg;
+      img.alt = p.name;
+      imgTd.append(img);
+    } else {
+      imgTd.textContent = "—";
+    }
     
     const priceDisplay = typeof p.price === "number" ? "₹" + p.price.toLocaleString("en-IN") : p.price;
+    const hiddenBadge = p.hidden ? ' <span class="badge danger">Hidden</span>' : "";
     const nameTd = document.createElement("td"); 
-    nameTd.innerHTML = `<strong>${p.name}</strong><br><span class="muted">${priceDisplay}</span><br><span class="badge">${p.collection || "Collection"}</span>`;
+    nameTd.innerHTML = `<strong>${p.name}</strong>${hiddenBadge}<br><span class="muted">${priceDisplay}</span><br><span class="badge">${p.collection || "Collection"}</span>`;
     
     const stock = p.stock || { XS: 5, S: 5, M: 5, L: 5 };
     const stockTd = document.createElement("td");
@@ -428,13 +459,26 @@ function renderProducts() {
       L: <strong>${stock.L ?? 5}</strong>
     `;
 
-    const actionTd = document.createElement("td"); actionTd.className="actions";
-    const edit = document.createElement("button"); edit.textContent="Edit Details"; edit.className="secondary"; edit.addEventListener("click",()=>editProduct(p));
+    const actionTd = document.createElement("td");
+    actionTd.className = "actions";
+
+    const edit = document.createElement("button");
+    edit.textContent = "Edit Details";
+    edit.className = "secondary";
+    edit.addEventListener("click", () => editProduct(p));
     actionTd.append(edit);
 
-    // Allow deleting only custom added products (not default catalog items)
+    const toggleBtn = document.createElement("button");
+    toggleBtn.textContent = p.hidden ? "Show on Website" : "Hide from Website";
+    toggleBtn.className = p.hidden ? "success" : "secondary";
+    toggleBtn.addEventListener("click", () => toggleProductVisibility(p));
+    actionTd.append(toggleBtn);
+
     if (!p.id.toString().startsWith("fixed-")) {
-      const del = document.createElement("button"); del.textContent="Delete"; del.className="danger"; del.addEventListener("click",()=>removeProduct(p));
+      const del = document.createElement("button");
+      del.textContent = "Delete";
+      del.className = "danger";
+      del.addEventListener("click", () => removeProduct(p));
       actionTd.append(del);
     }
 
@@ -443,7 +487,6 @@ function renderProducts() {
   }
 }
 
-// Option A: Live Image URL (Google / Web link)
 $("imageUrlInput").addEventListener("input", (e) => {
   const url = e.target.value.trim();
   if (url) {
@@ -453,7 +496,6 @@ $("imageUrlInput").addEventListener("input", (e) => {
   }
 });
 
-// Option B: Upload file from computer storage
 $("imageFile").addEventListener("change", (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -579,13 +621,12 @@ $("productForm").addEventListener("submit", async e => {
   status("Saving product...");
   try {
     if (id && id.toString().startsWith("fixed-")) {
-      // Save fixed product override into Firestore using its name as document ID or custom ID
       const firestoreDocId = id.replace("fixed-", "prod_");
       await setDoc(doc(db, "products", firestoreDocId), data, { merge: true });
     } else if (id) {
       await updateDoc(doc(db, "products", id), data);
     } else {
-      await addDoc(collection(db, "products"), { ...data, createdAt: serverTimestamp() });
+      await addDoc(collection(db, "products"), { ...data, hidden: false, createdAt: serverTimestamp() });
     }
     clearForm();
     await loadProducts();
@@ -596,6 +637,25 @@ $("productForm").addEventListener("submit", async e => {
     $("saveBtn").disabled = false;
   }
 });
+
+async function toggleProductVisibility(p) {
+  if (!currentUser || currentUser.uid !== OWNER_UID) return status("Owner sign-in required.");
+  const newHidden = !p.hidden;
+  const idStr = p.id.toString();
+  const docId = idStr.startsWith("fixed-") ? idStr.replace("fixed-", "prod_") : idStr;
+
+  try {
+    await setDoc(doc(db, "products", docId), {
+      name: p.name,
+      hidden: newHidden,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    await loadProducts();
+    status(`"${p.name}" is now ${newHidden ? "hidden from" : "visible on"} the website.`);
+  } catch (e) {
+    status("Update failed: " + e.message);
+  }
+}
 
 async function removeProduct(p) {
   if (!currentUser || currentUser.uid !== OWNER_UID) return status("Owner sign-in required.");

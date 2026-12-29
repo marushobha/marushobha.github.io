@@ -870,14 +870,14 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-window.firestoreDb = db; 
+window.firestoreDb = db;
 
 const provider = new GoogleAuthProvider();
 const statusBox = document.getElementById("authStatus");
 let confirmationResult = null;
 let recaptchaVerifier = null;
 
-function showStatus(message, isError=false) {
+function showStatus(message, isError = false) {
   statusBox.textContent = message;
   statusBox.style.display = "block";
   statusBox.style.background = isError ? "#f7e6e3" : "#eee5da";
@@ -907,10 +907,14 @@ async function getRecaptchaVerifier() {
   return recaptchaVerifier;
 }
 
-// Real-time Firestore Product Sync & Admin Edits Merge
+// Real-time Firestore Product Sync, Admin Edits Merge & Hidden Filter
 const q = query(collection(db, "products"), orderBy("name"));
 onSnapshot(q, (snapshot) => {
-  let dbProducts = [];
+  const baseProducts = (typeof fixedProducts !== "undefined" && Array.isArray(fixedProducts))
+    ? fixedProducts
+    : (Array.isArray(window.fixedProducts) ? window.fixedProducts : []);
+
+  const dbProducts = [];
   snapshot.forEach((docSnap) => {
     const data = docSnap.data();
     const resolvedImage = data.img || data.imageUrl || (data.images?.[0]?.src) || "";
@@ -928,23 +932,43 @@ onSnapshot(q, (snapshot) => {
       collection: data.collection || data.category || "New Arrival Collection",
       category: data.collection || data.category || "New Arrival Collection",
       tag: data.tag || "Handcrafted",
+      hidden: Boolean(data.hidden),
       img: resolvedImage,
       images: resolvedImage ? [{ src: resolvedImage, alt: data.name }] : []
     });
   });
 
-  let mergedProducts = fixedProducts.map(fp => {
-    const found = dbProducts.find(dp => dp.name.trim().toLowerCase() === fp.name.trim().toLowerCase() || dp.id === fp.id.replace("fixed-", "prod_"));
-    return found ? { ...fp, ...found, img: found.img || fp.img } : fp;
+  const mergedProducts = baseProducts.map((fp) => {
+    const overrideId = fp.id.replace("fixed-", "prod_");
+    const found = dbProducts.find(
+      (dp) =>
+        dp.id === overrideId ||
+        dp.id === fp.id ||
+        dp.name.trim().toLowerCase() === fp.name.trim().toLowerCase()
+    );
+    return found
+      ? { ...fp, ...found, id: fp.id, img: found.img || fp.img, hidden: Boolean(found.hidden) }
+      : { ...fp, hidden: Boolean(fp.hidden) };
   });
 
-  dbProducts.forEach(dp => {
-    if (!mergedProducts.some(p => p.name.trim().toLowerCase() === dp.name.trim().toLowerCase() || p.id === dp.id)) {
+  dbProducts.forEach((dp) => {
+    const matchesFixed = baseProducts.some((fp) => {
+      const overrideId = fp.id.replace("fixed-", "prod_");
+      return (
+        dp.id === overrideId ||
+        dp.id === fp.id ||
+        dp.name.trim().toLowerCase() === fp.name.trim().toLowerCase()
+      );
+    });
+    if (!matchesFixed) {
       mergedProducts.push(dp);
     }
   });
 
-  window.products = mergedProducts;
+  // Hide any product toggled OFF in admin.html
+  const visibleProducts = mergedProducts.filter((p) => p.hidden !== true);
+
+  window.products = visibleProducts;
   products = window.products;
   renderProducts();
 }, (error) => {
@@ -987,10 +1011,10 @@ document.getElementById("authForm").addEventListener("submit", async (event) => 
       }
       userProfile.phone = result.user.phoneNumber || phoneInput.value;
 
-      if(document.getElementById("shipName")) document.getElementById("shipName").value = userProfile.name;
-      if(document.getElementById("shipPhone")) document.getElementById("shipPhone").value = userProfile.phone;
-      if(document.getElementById("shipEmail")) document.getElementById("shipEmail").value = userProfile.email;
-      if(document.getElementById("shipAddress")) document.getElementById("shipAddress").value = userProfile.address;
+      if (document.getElementById("shipName")) document.getElementById("shipName").value = userProfile.name;
+      if (document.getElementById("shipPhone")) document.getElementById("shipPhone").value = userProfile.phone;
+      if (document.getElementById("shipEmail")) document.getElementById("shipEmail").value = userProfile.email;
+      if (document.getElementById("shipAddress")) document.getElementById("shipAddress").value = userProfile.address;
 
       confirmationResult = null;
       isLoggedIn = true;
@@ -1032,8 +1056,8 @@ document.getElementById("googleAuth").addEventListener("click", async () => {
     userProfile.phone = result.user.phoneNumber || "Not Provided";
     userProfile.address = "Not Provided";
 
-    if(document.getElementById("shipName")) document.getElementById("shipName").value = userProfile.name;
-    if(document.getElementById("shipEmail")) document.getElementById("shipEmail").value = userProfile.email;
+    if (document.getElementById("shipName")) document.getElementById("shipName").value = userProfile.name;
+    if (document.getElementById("shipEmail")) document.getElementById("shipEmail").value = userProfile.email;
 
     isLoggedIn = true;
     updateAccountIconState();
@@ -1054,7 +1078,7 @@ document.getElementById("googleAuth").addEventListener("click", async () => {
 
 const profileEditForm = document.getElementById("profileEditForm");
 const profileSaveStatus = document.getElementById("profileSaveStatus");
-function showProfileSaveStatus(message, isError=false) {
+function showProfileSaveStatus(message, isError = false) {
   profileSaveStatus.textContent = message;
   profileSaveStatus.style.display = "block";
   profileSaveStatus.style.background = isError ? "#f7e6e3" : "#eee5da";
@@ -1153,8 +1177,8 @@ function updateProfileDisplay() {
 onAuthStateChanged(auth, async (user) => {
   if (user) {
     isLoggedIn = true;
-    activeCustomerUid=user.uid;
-    cart=readCustomerList(cartStoreKey()); wishlist=readCustomerList(wishStoreKey());
+    activeCustomerUid = user.uid;
+    cart = readCustomerList(cartStoreKey()); wishlist = readCustomerList(wishStoreKey());
     renderCart(); renderWishlist(); renderProducts();
     userProfile.name = user.displayName || user.email || "Valued Customer";
     userProfile.phone = user.phoneNumber || "Not Provided";
@@ -1163,78 +1187,16 @@ onAuthStateChanged(auth, async (user) => {
     updateAccountIconState();
     updateProfileDisplay();
     await loadCustomerProfile(user);
-    const returnPage=new URLSearchParams(location.search).get("return");
-    if(new URLSearchParams(location.search).get("signin")==="1" && ["bag.html","wishlist.html"].includes(returnPage)){
+    const returnPage = new URLSearchParams(location.search).get("return");
+    if (new URLSearchParams(location.search).get("signin") === "1" && ["bag.html", "wishlist.html"].includes(returnPage)) {
       location.replace(returnPage);
     }
   } else {
-    isLoggedIn = false; activeCustomerUid=null; cart=[]; wishlist=[];
-    document.getElementById("cartCount").textContent="0"; document.getElementById("wishlistCount").textContent="0";
+    isLoggedIn = false; activeCustomerUid = null; cart = []; wishlist = [];
+    document.getElementById("cartCount").textContent = "0"; document.getElementById("wishlistCount").textContent = "0";
     renderCart(); renderWishlist(); renderProducts();
     userProfile = { name: "", phone: "", email: "", address: "" };
     updateAccountIconState();
   }
 });
 </script>
-
-
-<!-- Formspree FAQ form handler: shows visible success/error feedback without leaving the page -->
-<script>
-(() => {
-  const form = document.getElementById("formspree-faq");
-  const button = document.getElementById("formspree-btn");
-  const status = document.getElementById("formspree-status");
-
-  if (!form || !button || !status) {
-    console.error("Marushobha FAQ form setup error: required form elements were not found.");
-    return;
-  }
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!form.reportValidity()) return;
-
-    const originalButtonText = button.textContent;
-    button.disabled = true;
-    button.textContent = "Sending...";
-    status.textContent = "Sending your question...";
-    status.style.color = "var(--brown)";
-
-    try {
-      const response = await fetch(form.action, {
-        method: "POST",
-        body: new FormData(form),
-        headers: { Accept: "application/json" }
-      });
-
-      let result = {};
-      try { result = await response.json(); } catch (_) { /* Non-JSON response */ }
-
-      if (!response.ok) {
-        const details = Array.isArray(result.errors)
-          ? result.errors.map((item) => item.message).filter(Boolean).join(" ")
-          : "";
-        throw new Error(details || `Form submission failed (HTTP ${response.status}). Check the Formspree endpoint and form settings.`);
-      }
-
-      status.textContent = "Thank you! Your question has been submitted successfully.";
-      status.style.color = "#2e5932";
-      form.reset();
-    } catch (error) {
-      console.error("Marushobha Formspree submission error:", error);
-      if (error instanceof TypeError) {
-        status.textContent = "We could not connect to the form service. Check your internet connection and the Formspree endpoint, then try again.";
-      } else {
-        status.textContent = error.message || "Your question could not be sent. Please try again.";
-      }
-      status.style.color = "#8a2e24";
-    } finally {
-      button.disabled = false;
-      button.textContent = originalButtonText || "Submit Question";
-    }
-  });
-})();
-</script>
-
-</body>
-</html>

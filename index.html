@@ -671,6 +671,11 @@ document.getElementById("shippingForm").addEventListener("submit", async (e) => 
     return;
   }
 
+  if (!Array.isArray(cart) || cart.length === 0) {
+    alert("Your shopping bag is empty. Please add a product before checkout.");
+    return;
+  }
+
   const btn = e.currentTarget.querySelector('button[type="submit"]');
   const originalText = btn.textContent;
 
@@ -713,9 +718,9 @@ document.getElementById("shippingForm").addEventListener("submit", async (e) => 
       body: JSON.stringify({ customer, items })
     });
 
-    const created = await createResponse.json();
-    if (!createResponse.ok || !created.ok) {
-      throw new Error(created.error || "Could not create payment order.");
+    const created = await createResponse.json().catch(() => ({}));
+    if (!createResponse.ok || !created.ok || !created.orderId || !created.key || !created.amount) {
+      throw new Error(created.error || `Could not create payment order (HTTP ${createResponse.status}).`);
     }
 
     document.getElementById("checkoutModal").classList.remove("open");
@@ -750,9 +755,9 @@ document.getElementById("shippingForm").addEventListener("submit", async (e) => 
             body: JSON.stringify(payment)
           });
 
-          const verified = await verifyResponse.json();
+          const verified = await verifyResponse.json().catch(() => ({}));
           if (!verifyResponse.ok || !verified.ok) {
-            throw new Error(verified.error || "Payment verification failed.");
+            throw new Error(verified.error || `Payment verification failed (HTTP ${verifyResponse.status}).`);
           }
 
           cart = [];
@@ -793,78 +798,6 @@ document.getElementById("shippingForm").addEventListener("submit", async (e) => 
     btn.textContent = originalText;
   }
 });
-document.getElementById("shippingForm").addEventListener("submit", async (e)=>{
-  e.preventDefault();
-  const name = document.getElementById("shipName").value.trim();
-  const phone = document.getElementById("shipPhone").value.trim();
-  const email = document.getElementById("shipEmail").value.trim();
-  const address = document.getElementById("shipAddress").value.trim();
-
-  const totalAmount = cart.reduce((n,x)=>{
-    const p=products.find(prod=>prod.id == (x.id||x.productId));
-    return n+(typeof p?.price==="number"?p.price*Math.max(1,Number(x.qty||x.quantity)||1):0);
-  },0);
-
-  document.getElementById("checkoutModal").classList.remove("open");
-
-  const options = {
-    "key": "rzp_live_UIKtdKq2lWTEOr",
-    "amount": totalAmount * 100,
-    "currency": "INR",
-    "name": "Marushobha",
-    "description": "Order Payment",
-    "handler": async function (response){
-      alert("Payment Successful! Payment ID: " + response.razorpay_payment_id);
-      
-      try {
-        const dbMod = await import("https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js");
-        if (window.firestoreDb) {
-          await dbMod.addDoc(dbMod.collection(window.firestoreDb, "orders"), {
-            customerName: name,
-            phone: phone,
-            email: email,
-            address: address,
-            items: cart.map(i => {
-              const p = products.find(prod => prod.id == i.id);
-              return { name: p ? p.name : (i.name||"Product"), size: i.size, qty: Math.max(1,Number(i.qty||i.quantity)||1), price: p?.price || i.price || 0 };
-            }),
-            totalAmount: totalAmount,
-            status: "Pending Approval",
-            createdAt: dbMod.serverTimestamp()
-          });
-
-          for (const item of cart) {
-            let docId = String(item.id);
-            if (docId.startsWith("fixed-")) {
-              docId = docId.replace("fixed-", "prod_");
-            }
-            const productRef = dbMod.doc(window.firestoreDb, "products", docId);
-            const productSnap = await dbMod.getDoc(productRef);
-            if (productSnap.exists()) {
-              const pData = productSnap.data();
-              let stock = pData.stock || { XS: 5, S: 5, M: 5, L: 5 };
-              if (stock[item.size] !== undefined) {
-                stock[item.size] = Math.max(0, stock[item.size] - Math.max(1,Number(item.qty||item.quantity)||1));
-                await dbMod.updateDoc(productRef, { stock: stock });
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.error("Error saving order or updating stock:", err);
-      }
-
-      cart = [];
-      renderCart();
-    },
-    "prefill": { "name": name, "email": email, "contact": phone },
-    "notes": { "shipping_address": address },
-    "theme": { "color": "#49382d" }
-  };
-  const rzp1 = new Razorpay(options);
-  rzp1.open();
-});
-
 document.getElementById("menuToggle").addEventListener("click",()=>{const nav=document.getElementById("mobileNav"),btn=document.getElementById("menuToggle"),open=nav.classList.toggle("open");btn.setAttribute("aria-expanded",String(open));btn.textContent=open?"×":"☰"});
 document.querySelectorAll("#mobileNav a").forEach(a=>a.addEventListener("click",()=>{document.getElementById("mobileNav").classList.remove("open");document.getElementById("menuToggle").setAttribute("aria-expanded","false");document.getElementById("menuToggle").textContent="☰"}));
 
@@ -999,6 +932,14 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+
+// Secure checkout uses a Firebase ID token; never expose service-account credentials here.
+window.getMarushobhaIdToken = async function () {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error("Please sign in before placing an order.");
+  return await currentUser.getIdToken();
+};
+
 const db = getFirestore(app);
 window.firestoreDb = db;
 
@@ -1317,8 +1258,32 @@ onAuthStateChanged(auth, async (user) => {
     updateAccountIconState();
     updateProfileDisplay();
     await loadCustomerProfile(user);
-    const returnPage = new URLSearchParams(location.search).get("return");
-    if (new URLSearchParams(location.search).get("signin") === "1" && ["bag.html", "wishlist.html"].includes(returnPage)) {
+
+    const params = new URLSearchParams(location.search);
+    const checkoutRequested = params.get("checkout") === "1";
+    const returnPage = params.get("return");
+
+    if (checkoutRequested) {
+      if (cart.length > 0) {
+        // Prefill known profile details without overwriting anything already typed.
+        const shipName = document.getElementById("shipName");
+        const shipPhone = document.getElementById("shipPhone");
+        const shipEmail = document.getElementById("shipEmail");
+        const shipAddress = document.getElementById("shipAddress");
+        if (shipName && !shipName.value) shipName.value = userProfile.name || "";
+        if (shipPhone && !shipPhone.value) shipPhone.value = userProfile.phone || "";
+        if (shipEmail && !shipEmail.value) shipEmail.value = userProfile.email || "";
+        if (shipAddress && !shipAddress.value && userProfile.address !== "Not Provided") shipAddress.value = userProfile.address || "";
+
+        renderCheckoutOrderSummary();
+        document.getElementById("checkoutModal").classList.add("open");
+      } else {
+        alert("Your shopping bag is empty. Please add a product before checkout.");
+        location.hash = "shop";
+      }
+      // Prevent the checkout modal from reopening on a later refresh.
+      history.replaceState(null, "", location.pathname + location.hash);
+    } else if (params.get("signin") === "1" && ["bag.html", "wishlist.html"].includes(returnPage)) {
       location.replace(returnPage);
     }
   } else {
@@ -1327,6 +1292,13 @@ onAuthStateChanged(auth, async (user) => {
     renderCart(); renderWishlist(); renderProducts();
     userProfile = { name: "", phone: "", email: "", address: "" };
     updateAccountIconState();
+
+    // If checkout was requested directly while signed out, ask the customer to sign in.
+    if (new URLSearchParams(location.search).get("checkout") === "1") {
+      setAuthMode("signin");
+      document.getElementById("authModal").classList.add("open");
+      showStatus("Please sign in to continue to secure checkout.");
+    }
   }
 });
 </script>

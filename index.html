@@ -662,7 +662,137 @@ document.getElementById("checkoutBtn").addEventListener("click",()=>{
 });
 document.getElementById("checkoutClose").addEventListener("click",()=>document.getElementById("checkoutModal").classList.remove("open"));
 
-// Razorpay Checkout, Order Saving & Automatic Stock Deduction
+ // Secure Marushobha Razorpay Checkout
+document.getElementById("shippingForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  if (!isLoggedIn || !activeCustomerUid) {
+    alert("Please sign in before placing your order.");
+    return;
+  }
+
+  const btn = e.currentTarget.querySelector('button[type="submit"]');
+  const originalText = btn.textContent;
+
+  const customer = {
+    name: document.getElementById("shipName").value.trim(),
+    phone: document.getElementById("shipPhone").value.trim(),
+    email: document.getElementById("shipEmail").value.trim(),
+    address: document.getElementById("shipAddress").value.trim()
+  };
+
+  if (!customer.name || !customer.phone || !customer.email || !customer.address) {
+    alert("Please complete all shipping details.");
+    return;
+  }
+
+  if (!window.Razorpay) {
+    alert("Payment service could not load. Please refresh and try again.");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Connecting to secure payment...";
+
+  try {
+    const token = await window.getMarushobhaIdToken();
+    const items = cart.map(item => ({
+      id: String(item.id || item.productId),
+      size: String(item.size || ""),
+      qty: Number(item.qty || item.quantity || 1)
+    }));
+
+    const worker = "https://marushobha-delhivery.marushobha-jj.workers.dev";
+
+    const createResponse = await fetch(`${worker}/create-order`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ customer, items })
+    });
+
+    const created = await createResponse.json();
+    if (!createResponse.ok || !created.ok) {
+      throw new Error(created.error || "Could not create payment order.");
+    }
+
+    document.getElementById("checkoutModal").classList.remove("open");
+
+    const options = {
+      key: created.key,
+      amount: created.amount,
+      currency: created.currency,
+      name: "Marushobha",
+      description: "Marushobha Order Payment",
+      order_id: created.orderId,
+      prefill: {
+        name: customer.name,
+        email: customer.email,
+        contact: customer.phone
+      },
+      notes: {
+        shipping_address: customer.address
+      },
+      theme: { color: "#49382d" },
+
+      handler: async function (payment) {
+        btn.textContent = "Verifying payment...";
+        try {
+          const freshToken = await window.getMarushobhaIdToken();
+          const verifyResponse = await fetch(`${worker}/verify-payment`, {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${freshToken}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(payment)
+          });
+
+          const verified = await verifyResponse.json();
+          if (!verifyResponse.ok || !verified.ok) {
+            throw new Error(verified.error || "Payment verification failed.");
+          }
+
+          cart = [];
+          saveCustomerLists();
+          renderCart();
+          document.getElementById("checkoutModal").classList.remove("open");
+          alert("Payment successful! Your order has been placed.\nOrder ID: " + (verified.orderId || created.orderId));
+        } catch (err) {
+          console.error("Payment verification error:", err);
+          alert("Payment was received, but order confirmation needs attention. Please contact Marushobha support and share your Razorpay Payment ID: " + payment.razorpay_payment_id);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      },
+
+      modal: {
+        ondismiss: function () {
+          btn.disabled = false;
+          btn.textContent = originalText;
+        }
+      }
+    };
+
+    const paymentWindow = new Razorpay(options);
+    paymentWindow.on("payment.failed", function (response) {
+      console.error("Razorpay payment failed:", response.error);
+      alert(response.error.description || "Payment failed. Please try again.");
+      btn.disabled = false;
+      btn.textContent = originalText;
+    });
+    paymentWindow.open();
+
+  } catch (err) {
+    console.error("Checkout error:", err);
+    alert(err.message || "Unable to start checkout. Please try again.");
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }
+});
 document.getElementById("shippingForm").addEventListener("submit", async (e)=>{
   e.preventDefault();
   const name = document.getElementById("shipName").value.trim();

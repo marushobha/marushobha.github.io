@@ -51,6 +51,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 "use strict";
 const CART_BASE="marushobha_cart_v1_";
 let currentUid=null;
+let hiddenProductIds=new Set();
+let hiddenProductNames=new Set();
+let visibilityLoaded=false;
 function cartKey(){return currentUid?CART_BASE+currentUid:null}
 function readCart(){const key=cartKey();if(!key)return[];try{const data=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(data)?data:[]}catch(error){console.error("Cart read error:",error);return[]}}
 function saveCart(cart){
@@ -65,14 +68,25 @@ function escapeHTML(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":
 function money(value){const n=Number(value);return Number.isFinite(n)&&n>0?"₹"+n.toLocaleString("en-IN"):"Price coming soon"}
 function getQty(item){return Math.max(1,Number(item.quantity||item.qty)||1)}
 function getPrice(item){const price=Number(item.price);return Number.isFinite(price)&&price>0?price:0}
+function isHiddenProduct(item){
+ const id=String(item.productId||item.id||"");
+ const name=String(item.name||"").trim().toLowerCase();
+ const overrideId=id.startsWith("fixed-")?id.replace("fixed-","prod_"):id;
+ return hiddenProductIds.has(id)||hiddenProductIds.has(overrideId)||(name&&hiddenProductNames.has(name));
+}
 function renderBag(){
  const itemsEl=document.getElementById("items"),summaryEl=document.getElementById("summary"),authEl=document.getElementById("authRequired");
  if(!currentUid){authEl.hidden=false;itemsEl.innerHTML="";summaryEl.innerHTML="";return}
- authEl.hidden=true;const cart=readCart();
+ authEl.hidden=true;
+ if(!visibilityLoaded){itemsEl.innerHTML='<div class="empty">We could not verify product availability. Please refresh the page.</div>';summaryEl.innerHTML="";return}
+ let cart=readCart();
+ const originalCount=cart.length;
+ const visibleCart=cart.filter(item=>!isHiddenProduct(item));
+ if(visibleCart.length!==cart.length){cart=visibleCart;saveCart(cart);}
  if(!cart.length){itemsEl.innerHTML='<div class="empty">Your bag is empty.<br><a href="https://marushobha.com/">Discover the collection</a></div>';summaryEl.innerHTML="";return}
- itemsEl.innerHTML=cart.map((item,index)=>{const qty=getQty(item),price=getPrice(item),image=item.image||item.img||"";return `<article class="row"><img src="${escapeHTML(image)}" alt="${escapeHTML(item.name||"Product")}" onerror="this.style.visibility='hidden'"><div><div class="name">${escapeHTML(item.name||"Product")}</div><div class="meta">Size: ${escapeHTML(item.size||"Not selected")}<br>${money(price)}</div><div class="qty"><button type="button" data-minus="${index}" aria-label="Decrease quantity">−</button><span>${qty}</span><button type="button" data-plus="${index}" aria-label="Increase quantity">+</button></div><button class="remove" type="button" data-remove="${index}">Remove</button></div><div class="right price">${price?money(price*qty):"Price coming soon"}</div></article>`}).join("");
+ itemsEl.innerHTML=(cart.length!==originalCount?`<div class="empty" style="margin-bottom:16px">One or more items in your bag are no longer available and have been removed.</div>`:"")+cart.map((item,index)=>{const qty=getQty(item),price=getPrice(item),image=item.image||item.img||"";return `<article class="row"><img src="${escapeHTML(image)}" alt="${escapeHTML(item.name||"Product")}" onerror="this.style.visibility='hidden'"><div><div class="name">${escapeHTML(item.name||"Product")}</div><div class="meta">Size: ${escapeHTML(item.size||"Not selected")}<br>${money(price)}</div><div class="qty"><button type="button" data-minus="${index}" aria-label="Decrease quantity">−</button><span>${qty}</span><button type="button" data-plus="${index}" aria-label="Increase quantity">+</button></div><button class="remove" type="button" data-remove="${index}">Remove</button></div><div class="right price">${price?money(price*qty):"Price coming soon"}</div></article>`}).join("");
  const total=cart.reduce((sum,item)=>sum+getPrice(item)*getQty(item),0),hasUnknownPrice=cart.some(item=>!getPrice(item));
- summaryEl.innerHTML=`<section class="summary"><div class="total"><span>Subtotal</span><strong>${hasUnknownPrice?"To be confirmed":money(total)}</strong></div><div class="meta">Shipping and final charges are confirmed at checkout.</div><a class="action" href="https://marushobha.com/index.html?checkout=1">Continue to Secure Checkout</a><a class="action" style="background:white;color:var(--accent)" href="https://marushobha.com/">Continue Shopping</a></section>`;
+ summaryEl.innerHTML=`<section class="summary"><div class="total"><span>Subtotal</span><strong>${hasUnknownPrice?"To be confirmed":money(total)}</strong></div><div class="meta">Shipping and final charges are confirmed at checkout.</div><a class="action" href="https://marushobha.com/checkout.html">Continue to Secure Checkout</a><a class="action" style="background:white;color:var(--accent)" href="https://marushobha.com/">Continue Shopping</a></section>`;
  itemsEl.querySelectorAll("[data-minus]").forEach(button=>button.addEventListener("click",()=>changeQuantity(Number(button.dataset.minus),-1)));
  itemsEl.querySelectorAll("[data-plus]").forEach(button=>button.addEventListener("click",()=>changeQuantity(Number(button.dataset.plus),1)));
  itemsEl.querySelectorAll("[data-remove]").forEach(button=>button.addEventListener("click",()=>removeItem(Number(button.dataset.remove))));
@@ -85,7 +99,7 @@ window.addEventListener("storage",event=>{if(event.key===cartKey())renderBag()})
 <script type="module">
 import{initializeApp,getApps}from"https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
 import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js";
-import{getFirestore,doc,setDoc,serverTimestamp}from"https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
+import{getFirestore,doc,setDoc,serverTimestamp,collection,getDocs}from"https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyAX2eCSrHatv3p405XJXAq5fMsqVwDP3w",authDomain:"marushobha-1e31f.firebaseapp.com",projectId:"marushobha-1e31f",storageBucket:"marushobha-1e31f.firebasestorage.app",messagingSenderId:"997754535596",appId:"1:997754535596:web:aafc83bad8c3d413cf6909"};
 const app=getApps().length?getApps()[0]:initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 window.marushobhaPersistCart=async function(items){
@@ -98,8 +112,24 @@ window.marushobhaPersistCart=async function(items){
   items:safeItems,itemCount,totalAmount,updatedAt:serverTimestamp()
  },{merge:true});
 };
-onAuthStateChanged(auth,user=>{
+async function refreshProductVisibility(){
+ hiddenProductIds=new Set();hiddenProductNames=new Set();visibilityLoaded=false;
+ try{
+  const snapshot=await getDocs(collection(db,"products"));
+  snapshot.forEach(productDoc=>{
+   const data=productDoc.data()||{};
+   if(data.hidden===true){
+    hiddenProductIds.add(String(productDoc.id));
+    const name=String(data.name||"").trim().toLowerCase();
+    if(name)hiddenProductNames.add(name);
+   }
+  });
+  visibilityLoaded=true;
+ }catch(error){console.error("Product visibility check failed:",error);}
+}
+onAuthStateChanged(auth,async user=>{
  window.marushobhaUid=user?user.uid:null;currentUid=user?user.uid:null;
+ await refreshProductVisibility();
  const profileLink=document.getElementById("profileLink");
  if(profileLink)profileLink.href=user?"https://marushobha.com/index.html#account":"https://marushobha.com/index.html?signin=1&return=bag.html";
  const cart=readCart();window.marushobhaCurrentCart=cart;renderBag();

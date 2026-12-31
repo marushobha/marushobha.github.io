@@ -9,18 +9,22 @@
     :root{--ivory:#f7f3ed;--sand:#e9dfd3;--brown:#49382d;--ink:#25221f;--muted:#766b61;--line:#e6ded5;--accent:#9b7556;--white:#fffdf9}
     *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--ivory);color:var(--ink);font-family:Arial,Helvetica,sans-serif;line-height:1.6}a{color:inherit;text-decoration:none}button,input,textarea{font:inherit}
     .topline{background:var(--brown);color:#fff;text-align:center;padding:8px 14px;font-size:.7rem;letter-spacing:.15em;text-transform:uppercase}
-    header{border-bottom:1px solid var(--line);background:rgba(247,243,237,.96)}.nav{max-width:1080px;margin:auto;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:20px}.logo{width:105px;height:66px;object-fit:contain;mix-blend-mode:multiply}.back{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--brown);border-bottom:1px solid var(--accent);padding-bottom:4px}
+    header{border-bottom:1px solid var(--line);background:rgba(247,243,237,.96)}.nav{max-width:1080px;margin:auto;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:20px}.logo{width:105px;height:66px;object-fit:contain;mix-blend-mode:multiply}.nav-links{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.back{font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--brown);border-bottom:1px solid var(--accent);padding-bottom:4px}
     main{max-width:1080px;margin:0 auto;padding:68px 22px 82px}.intro{text-align:center;max-width:650px;margin:0 auto 42px}.eyebrow{font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}h1{font-family:Georgia,serif;font-weight:normal;font-size:clamp(2.3rem,5vw,3.6rem);line-height:1.15;margin:12px 0}.intro p{color:var(--muted);margin:0}
-    .layout{display:grid;grid-template-columns:.9fr 1.1fr;gap:24px;align-items:start}.details,.form-card{background:var(--white);border:1px solid var(--line);padding:30px}.details h2,.form-card h2{font-family:Georgia,serif;font-size:1.65rem;font-weight:normal;margin:0 0 20px}.contact-item{padding:17px 0;border-bottom:1px solid var(--line)}.contact-item:last-child{border-bottom:0}.contact-item h3{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;font-weight:600;margin:0 0 5px;color:var(--muted)}.contact-item p{margin:0 0 5px;overflow-wrap:anywhere}.contact-item a{color:var(--brown);text-decoration:underline;text-underline-offset:3px}.form-card>p{color:var(--muted);font-size:.9rem;margin:-8px 0 22px}.field{display:grid;gap:6px;margin-bottom:15px}.field label{font-size:.8rem;color:var(--brown)}input,textarea{width:100%;border:1px solid #d9cec2;background:#fff;padding:12px;color:var(--ink);border-radius:0;outline:none}input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px #9b755622}textarea{min-height:145px;resize:vertical}.submit{border:1px solid var(--brown);background:var(--brown);color:white;padding:13px 22px;text-transform:uppercase;letter-spacing:.09em;font-size:.73rem;cursor:pointer;width:100%}.submit:hover{background:var(--accent);border-color:var(--accent)}.privacy{font-size:.72rem;color:var(--muted);margin:12px 0 0}.footer{background:#2f2722;color:#ded2c7;text-align:center;padding:25px 18px;font-size:.78rem}.footer a{text-decoration:underline;text-underline-offset:3px}
+    .layout{display:grid;grid-template-columns:.9fr 1.1fr;gap:24px;align-items:start}.details,.form-card{background:var(--white);border:1px solid var(--line);padding:30px}.details h2,.form-card h2{font-family:Georgia,serif;font-size:1.65rem;font-weight:normal;margin:0 0 20px}.contact-item{padding:17px 0;border-bottom:1px solid var(--line)}.contact-item:last-child{border-bottom:0}.contact-item h3{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;font-weight:600;margin:0 0 5px;color:var(--muted)}.contact-item p{margin:0 0 5px;overflow-wrap:anywhere}.contact-item a{color:var(--brown);text-decoration:underline;text-underline-offset:3px}.form-card>p{color:var(--muted);font-size:.9rem;margin:-8px 0 22px}.field{display:grid;gap:6px;margin-bottom:15px}.field label{font-size:.8rem;color:var(--brown)}input,textarea{width:100%;border:1px solid #d9cec2;background:#fff;padding:12px;color:var(--ink);border-radius:0;outline:none}input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px #9b755622}textarea{min-height:145px;resize:vertical}.submit{border:1px solid var(--brown);background:var(--brown);color:white;padding:13px 22px;text-transform:uppercase;letter-spacing:.09em;font-size:.73rem;cursor:pointer;width:100%}.submit:hover{background:var(--accent);border-color:var(--accent)}.status{font-size:.84rem;margin:10px 0 0;color:var(--brown)}.privacy{font-size:.72rem;color:var(--muted);margin:12px 0 0}.footer{background:#2f2722;color:#ded2c7;text-align:center;padding:25px 18px;font-size:.78rem}.footer a{text-decoration:underline;text-underline-offset:3px}
     @media(max-width:700px){main{padding:48px 15px 58px}.nav{padding:10px 15px}.logo{width:86px;height:56px}.layout{grid-template-columns:1fr;gap:15px}.details,.form-card{padding:23px 19px}.intro{margin-bottom:30px}}
   </style>
 </head>
 <body>
-  <div class="topline">Custom · Character · Class</div>
+  <div class="topline" id="topline">Custom · Character · Class</div>
   <header>
     <nav class="nav" aria-label="Contact page navigation">
       <a href="index.html" aria-label="Back to Marushobha home"><img class="logo" src="assets/marushobhalogo.jpeg" alt="Marushobha"></a>
-      <a class="back" href="index.html">← Back to Home</a>
+      <div class="nav-links">
+        <a class="back" href="bag.html">Bag</a>
+        <a class="back" href="checkout.html">Checkout</a>
+        <a class="back" href="index.html">← Back to Home</a>
+      </div>
     </nav>
   </header>
   <main>
@@ -32,28 +36,78 @@
     <div class="layout">
       <section class="details" aria-labelledby="contact-details-title">
         <h2 id="contact-details-title">Get in touch</h2>
-        <div class="contact-item"><h3>Email</h3><p><a href="mailto:marushobha.jj@gmail.com">marushobha.jj@gmail.com</a></p></div>
-        <div class="contact-item"><h3>WhatsApp</h3><p><a href="https://wa.me/918700944947" target="_blank" rel="noopener">+91 87009 44947 · Chat with us</a></p></div>
-        <div class="contact-item"><h3>Phone</h3><p><a href="tel:+918700944947">+91 87009 44947</a></p></div>
-        <div class="contact-item"><h3>Instagram</h3><p><a href="https://www.instagram.com/marushobha_/" target="_blank" rel="noopener">@marushobha_</a></p></div>
+        <div class="contact-item"><h3>Email</h3><p><a id="contact-email" href="mailto:marushobha.jj@gmail.com">marushobha.jj@gmail.com</a></p></div>
+        <div class="contact-item"><h3>WhatsApp</h3><p><a id="contact-whatsapp" href="https://wa.me/918700944947" target="_blank" rel="noopener">+91 87009 44947 · Chat with us</a></p></div>
+        <div class="contact-item"><h3>Phone</h3><p><a id="contact-phone" href="tel:+918700944947">+91 87009 44947</a></p></div>
+        <div class="contact-item"><h3>Instagram</h3><p><a id="contact-instagram" href="https://www.instagram.com/marushobha_/" target="_blank" rel="noopener">@marushobha_</a></p></div>
         <div class="contact-item"><h3>Facebook</h3><p><a href="https://www.facebook.com/profile.php?id=61595238090358" target="_blank" rel="noopener">Marushobha Official Page</a></p></div>
       </section>
       <section class="form-card" aria-labelledby="message-title">
         <h2 id="message-title">Send us a message</h2>
         <p>Fill in the details below and our team will get back to you.</p>
-        <form action="https://formspree.io/f/meaaobgg" method="POST">
+        <form id="contact-form" action="https://formspree.io/f/meaaobgg" method="POST">
           <input type="hidden" name="_subject" value="New customer enquiry — Marushobha">
           <div class="field"><label for="name">Full name</label><input id="name" name="name" type="text" autocomplete="name" maxlength="80" required></div>
           <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" maxlength="150" required></div>
           <div class="field"><label for="phone">Phone number (optional)</label><input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="20"></div>
           <div class="field"><label for="message">Your message</label><textarea id="message" name="message" maxlength="2000" required></textarea></div>
           <button class="submit" type="submit">Send Message</button>
+          <p class="status" id="form-status" role="status" aria-live="polite"></p>
           <p class="privacy">Your details will only be used to respond to your enquiry.</p>
         </form>
       </section>
     </div>
   </main>
   <footer class="footer">© <span id="year"></span> Marushobha · <a href="index.html">Return to website</a></footer>
-  <script>document.getElementById('year').textContent=new Date().getFullYear();</script>
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+    const form = document.getElementById('contact-form');
+    const statusEl = document.getElementById('form-status');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      statusEl.textContent = 'Sending...';
+      try {
+        const res = await fetch(form.action, {
+          method: 'POST',
+          body: new FormData(form),
+          headers: { Accept: 'application/json' }
+        });
+        if (res.ok) {
+          form.reset();
+          statusEl.textContent = 'Thank you — your message has been sent.';
+        } else {
+          statusEl.textContent = 'Could not send right now. Please email marushobha.jj@gmail.com.';
+        }
+      } catch {
+        statusEl.textContent = 'Network error. Please try again or reach us on WhatsApp.';
+      }
+    });
+  </script>
+  <script type="module">
+    // Optional: sync shared storefront settings written by admin.html if your project uses Firestore
+    try {
+      const [{ initializeApp, getApps }, { getFirestore, doc, getDoc }] = await Promise.all([
+        import('https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js'),
+        import('https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js')
+      ]);
+      const cfg = window.__MARUSHOBHA_FIREBASE_CONFIG__;
+      if (cfg && cfg.projectId) {
+        const app = getApps()[0] || initializeApp(cfg);
+        const db = getFirestore(app);
+        const snap = await getDoc(doc(db, 'siteSettings', 'main'));
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data.topline) document.getElementById('topline').textContent = data.topline;
+          if (data.email) {
+            const el = document.getElementById('contact-email');
+            el.textContent = data.email;
+            el.href = `mailto:${data.email}`;
+          }
+        }
+      }
+    } catch {
+      // Keep static fallbacks if Firestore config is not loaded on this page
+    }
+  </script>
 </body>
 </html>

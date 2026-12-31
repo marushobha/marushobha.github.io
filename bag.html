@@ -53,7 +53,14 @@ const CART_BASE="marushobha_cart_v1_";
 let currentUid=null;
 function cartKey(){return currentUid?CART_BASE+currentUid:null}
 function readCart(){const key=cartKey();if(!key)return[];try{const data=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(data)?data:[]}catch(error){console.error("Cart read error:",error);return[]}}
-function saveCart(cart){const key=cartKey();if(key)localStorage.setItem(key,JSON.stringify(cart))}
+function saveCart(cart){
+ const key=cartKey();
+ if(key)localStorage.setItem(key,JSON.stringify(cart));
+ window.marushobhaCurrentCart=cart;
+ if(typeof window.marushobhaPersistCart==="function"){
+   window.marushobhaPersistCart(cart).catch(error=>console.warn("Bag-to-admin sync failed:",error));
+ }
+}
 function escapeHTML(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function money(value){const n=Number(value);return Number.isFinite(n)&&n>0?"₹"+n.toLocaleString("en-IN"):"Price coming soon"}
 function getQty(item){return Math.max(1,Number(item.quantity||item.qty)||1)}
@@ -78,9 +85,26 @@ window.addEventListener("storage",event=>{if(event.key===cartKey())renderBag()})
 <script type="module">
 import{initializeApp,getApps}from"https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
 import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js";
+import{getFirestore,doc,setDoc,serverTimestamp}from"https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyAX2eCSrHatv3p405XJXAq5fMsqVwDP3w",authDomain:"marushobha-1e31f.firebaseapp.com",projectId:"marushobha-1e31f",storageBucket:"marushobha-1e31f.firebasestorage.app",messagingSenderId:"997754535596",appId:"1:997754535596:web:aafc83bad8c3d413cf6909"};
-const app=getApps().length?getApps()[0]:initializeApp(firebaseConfig),auth=getAuth(app);
-onAuthStateChanged(auth,user=>{window.marushobhaUid=user?user.uid:null;currentUid=user?user.uid:null;const profileLink=document.getElementById("profileLink");if(profileLink)profileLink.href=user?"https://marushobha.com/index.html#account":"https://marushobha.com/index.html?signin=1&return=bag.html";renderBag()});
+const app=getApps().length?getApps()[0]:initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+window.marushobhaPersistCart=async function(items){
+ const user=auth.currentUser;if(!user)return;
+ const safeItems=Array.isArray(items)?items:[];
+ const itemCount=safeItems.reduce((sum,item)=>sum+Math.max(1,Number(item.qty||item.quantity)||1),0);
+ const totalAmount=safeItems.reduce((sum,item)=>{const price=Number(item.price),qty=Math.max(1,Number(item.qty||item.quantity)||1);return sum+(Number.isFinite(price)&&price>0?price*qty:0)},0);
+ await setDoc(doc(db,"carts",user.uid),{
+  userId:user.uid,userEmail:user.email||"",customerName:user.displayName||user.email||"Customer",
+  items:safeItems,itemCount,totalAmount,updatedAt:serverTimestamp()
+ },{merge:true});
+};
+onAuthStateChanged(auth,user=>{
+ window.marushobhaUid=user?user.uid:null;currentUid=user?user.uid:null;
+ const profileLink=document.getElementById("profileLink");
+ if(profileLink)profileLink.href=user?"https://marushobha.com/index.html#account":"https://marushobha.com/index.html?signin=1&return=bag.html";
+ const cart=readCart();window.marushobhaCurrentCart=cart;renderBag();
+ if(user)window.marushobhaPersistCart(cart).catch(error=>console.warn("Initial bag sync failed:",error));
+});
 </script>
 </body>
 </html>

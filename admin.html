@@ -68,6 +68,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px
       <button class="tab-btn active" data-tab="ordersTab">Customer Orders & Approvals</button>
       <button class="tab-btn" data-tab="inventoryTab">Inventory & Size Quantities</button>
       <button class="tab-btn" data-tab="wishlistTab">Customer Wishlists</button>
+      <button class="tab-btn" data-tab="cartsTab">Customer Bags</button>
     </div>
 
     <!-- Tab 1: Orders -->
@@ -149,6 +150,21 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px
       </div>
     </section>
 
+    <!-- Tab 4: Customer Bags -->
+    <section id="cartsTab" class="panel tab-content hidden">
+      <div class="row" style="justify-content:space-between">
+        <h2>Active Customer Bags</h2>
+        <button id="refreshCartsBtn" class="secondary">Refresh Bags</button>
+      </div>
+      <p class="muted">Live customer bag snapshots from Firestore collection <code>carts</code>. These are unpaid carts, not confirmed orders.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Customer</th><th>Bag Items</th><th>Items Qty</th><th>Subtotal</th><th>Last Updated</th></tr></thead>
+          <tbody id="cartRows"><tr><td colspan="5">Loading customer bags...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- Tab 3: Wishlists -->
     <section id="wishlistTab" class="panel tab-content hidden">
       <div class="row" style="justify-content:space-between">
@@ -199,9 +215,10 @@ const fixedProducts = [
 ];
 
 const $ = (id) => document.getElementById(id);
+const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const status = (message) => { $("status").textContent = message; };
 let auth, db, currentUser = null;
-let products = [], orders = [], wishlists = [];
+let products = [], orders = [], wishlists = [], customerCarts = [];
 let currentImageSource = "";
 
 const app = initializeApp(firebaseConfig);
@@ -287,7 +304,7 @@ onAuthStateChanged(auth, async user => {
 });
 
 async function loadAllData() {
-  await Promise.all([loadProducts(), loadOrders(), loadWishlists()]);
+  await Promise.all([loadProducts(), loadOrders(), loadWishlists(), loadCustomerCarts()]);
   status("Dashboard data loaded successfully.");
 }
 
@@ -346,6 +363,51 @@ async function loadWishlists() {
   } catch (e) {
     console.error("Wishlists load error:", e);
     status("Wishlists load error: " + e.message);
+  }
+}
+
+async function loadCustomerCarts() {
+  try {
+    const snap = await getDocs(collection(db, "carts"));
+    customerCarts = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderCustomerCarts();
+  } catch (e) {
+    console.error("Customer bags load error:", e);
+    $("cartRows").innerHTML = `<tr><td colspan="5">Could not load customer bags: ${String(e.message || e)}</td></tr>`;
+    status("Customer bags load error: " + e.message);
+  }
+}
+
+function renderCustomerCarts() {
+  const body = $("cartRows");
+  if (!body) return;
+  body.replaceChildren();
+  if (!customerCarts.length) {
+    body.innerHTML = '<tr><td colspan="5">No active customer bags have synced yet.</td></tr>';
+    return;
+  }
+  customerCarts.sort((a, b) => {
+    const ta = a.updatedAt?.seconds || 0, tb = b.updatedAt?.seconds || 0;
+    return tb - ta;
+  });
+  for (const c of customerCarts) {
+    const items = Array.isArray(c.items) ? c.items : [];
+    const itemMarkup = items.length ? items.map(item => {
+      const qty = Math.max(1, Number(item.qty || item.quantity) || 1);
+      const price = Number(item.price);
+      const priceText = Number.isFinite(price) && price > 0 ? ` · ₹${price.toLocaleString("en-IN")}` : "";
+      return `<div style="margin:0 0 6px"><strong>${escapeHTML(item.name || "Product")}</strong><br><span class="muted">Size: ${escapeHTML(item.size || "—")} · Qty: ${qty}${priceText}</span></div>`;
+    }).join("") : "Empty bag";
+    const updated = c.updatedAt?.toDate ? c.updatedAt.toDate().toLocaleString("en-IN") : "Just synced";
+    const tr = document.createElement("tr");
+    const customer = document.createElement("td");
+    customer.innerHTML = `<strong>${escapeHTML(c.customerName || c.userEmail || "Customer")}</strong><br><span class="muted">${escapeHTML(c.userEmail || c.userId || c.id)}</span>`;
+    const details = document.createElement("td"); details.innerHTML = itemMarkup;
+    const qty = document.createElement("td"); qty.textContent = String(c.itemCount ?? items.reduce((n, item) => n + Math.max(1, Number(item.qty || item.quantity) || 1), 0));
+    const total = document.createElement("td"); total.textContent = `₹${Number(c.totalAmount || 0).toLocaleString("en-IN")}`;
+    const date = document.createElement("td"); date.textContent = updated;
+    tr.append(customer, details, qty, total, date);
+    body.append(tr);
   }
 }
 
@@ -576,6 +638,7 @@ $("cancelEditBtn").addEventListener("click", clearForm);
 $("refreshOrdersBtn").addEventListener("click", loadOrders);
 $("refreshProductsBtn").addEventListener("click", loadProducts);
 $("refreshWishlistBtn").addEventListener("click", loadWishlists);
+$("refreshCartsBtn").addEventListener("click", loadCustomerCarts);
 
 $("productForm").addEventListener("submit", async e => {
   e.preventDefault();

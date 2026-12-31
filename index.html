@@ -195,7 +195,15 @@ let wishlist = [];
 let pendingCheckoutFromUrl = new URLSearchParams(window.location.search).get("checkout") === "1";
 
 const fmt = n => typeof n === "number" ? "₹" + n.toLocaleString("en-IN") : n;
-const findProduct = id => products.find(p => String(p.id) === String(id));
+const normKey = v => String(v ?? "").trim().toLowerCase();
+const findProduct = id => {
+  const target = normKey(id);
+  return products.find(p =>
+    normKey(p.id) === target ||
+    (p.slug && normKey(p.slug) === target) ||
+    (p.productId && normKey(p.productId) === target)
+  );
+};
 const grid = document.getElementById("productGrid");
 
 function renderProducts(){
@@ -428,13 +436,13 @@ import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/fi
 import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey:"AIzaSyAX2eCSrHatv3p405XJXAq5fMsqVwDP3w",
-  authDomain:"marushobha-1e31f.firebaseapp.com",
-  projectId:"marushobha-1e31f",
-  storageBucket:"marushobha-1e31f.firebasestorage.app",
-  messagingSenderId:"997754535596",
-  appId:"1:997754535596:web:aafc83bad8c3d413cf6909",
-  measurementId:"G-DLWGD0ZDQ1"
+  apiKey: "AIzaSyAX2eCSrHatv3p405XJXAq5fMsqVwDP3w",
+  authDomain: "marushobha-1e31f.firebaseapp.com",
+  projectId: "marushobha-1e31f",
+  storageBucket: "marushobha-1e31f.firebasestorage.app",
+  messagingSenderId: "997754535596",
+  appId: "1:997754535596:web:aafc83bad8c3d413cf6909",
+  measurementId: "G-DLWGD0ZDQ1"
 };
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -444,38 +452,94 @@ window.marushobhaSignOut = () => signOut(auth);
 onAuthStateChanged(auth, user => {
   window.marushobhaCurrentUser = user || null;
   window.marushobhaUid = user ? user.uid : null;
-  window.marushobhaUserProfile = user ? {name:user.displayName||"",phone:user.phoneNumber||"",email:user.email||"",address:""} : {};
-  profileNameDisplay.textContent = user?.displayName || "-";
-  profilePhoneDisplay.textContent = user?.phoneNumber || "-";
-  profileEmailDisplay.textContent = user?.email || "-";
-  if (user) authModal.classList.remove("open");
+  window.marushobhaUserProfile = user ? { name: user.displayName || "", phone: user.phoneNumber || "", email: user.email || "", address: "" } : {};
+  if (typeof profileNameDisplay !== "undefined") {
+    profileNameDisplay.textContent = user?.displayName || "-";
+    profilePhoneDisplay.textContent = user?.phoneNumber || "-";
+    profileEmailDisplay.textContent = user?.email || "-";
+  }
+  if (user && typeof authModal !== "undefined") authModal.classList.remove("open");
   window.dispatchEvent(new Event("marushobha-auth-ready"));
 });
 
+function parsePrice(raw, fallback) {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string") {
+    const cleaned = Number(raw.replace(/[^\d.]/g, ""));
+    if (Number.isFinite(cleaned) && cleaned > 0) return cleaned;
+    if (raw.trim()) return raw.trim();
+  }
+  return fallback;
+}
+
+function normalizeImage(data, fallbackImg = "") {
+  if (typeof data.image === "string" && data.image.trim()) return data.image.trim();
+  if (typeof data.img === "string" && data.img.trim()) return data.img.trim();
+  if (typeof data.imageUrl === "string" && data.imageUrl.trim()) return data.imageUrl.trim();
+  if (Array.isArray(data.images) && data.images.length) {
+    const first = data.images[0];
+    if (typeof first === "string" && first.trim()) return first.trim();
+    if (first?.src) return first.src;
+  }
+  return fallbackImg;
+}
+
 onSnapshot(collection(db, "products"), snapshot => {
-  const dbProducts = [];
+  const merged = new Map();
+
+  for (const p of fixedProducts) {
+    const key = normKey(p.slug || p.id);
+    merged.set(key, { ...p });
+  }
+
+  const dbItems = [];
   snapshot.forEach(docSnap => {
-    const data = docSnap.data();
-    dbProducts.push({
-      id: docSnap.id,
-      name: data.name || "Untitled Product",
-      description: data.description || "",
-      colour: data.colour || "Not specified",
-      sizes: Array.isArray(data.sizes) ? data.sizes : ["XS","S","M","L"],
-      price: Number(data.price) || 0,
-      fabric: data.fabric || "Handwoven cotton",
-      care: data.care || "Gentle hand wash.",
-      category: data.category || "New Arrival Collection",
-      tag: data.tag || "Handcrafted",
-      img: data.image || data.img || "",
-      images: [{src: data.image || data.img || "", alt: data.name || "Product"}],
-      createdAt: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAt) || 0
+    const data = docSnap.data() || {};
+    if (data.deleted === true || data.hidden === true || data.archived === true || data.status === "draft") return;
+
+    const matchKey = normKey(data.slug || data.productId || data.id || docSnap.id);
+    const base = merged.get(matchKey) || [...merged.values()].find(x => normKey(x.id) === normKey(data.id ?? docSnap.id)) || {};
+    const img = normalizeImage(data, base.img || "");
+    const images = Array.isArray(data.images) && data.images.length
+      ? data.images.map(im => typeof im === "string" ? { src: im, alt: data.name || base.name || "Product" } : im)
+      : (img ? [{ src: img, alt: data.name || base.name || "Product" }] : (base.images || []));
+
+    dbItems.push({
+      ...base,
+      ...data,
+      id: data.id ?? base.id ?? docSnap.id,
+      slug: data.slug || base.slug || docSnap.id,
+      name: data.name || data.title || base.name || "Untitled Product",
+      description: data.description ?? base.description ?? "",
+      colour: data.colour || data.color || base.colour || "Not specified",
+      sizes: Array.isArray(data.sizes) && data.sizes.length ? data.sizes : (base.sizes || ["XS", "S", "M", "L"]),
+      price: parsePrice(data.price, base.price ?? "COMING SOON"),
+      fabric: data.fabric || base.fabric || "Handwoven cotton",
+      care: data.care || base.care || "Gentle hand wash.",
+      category: data.category || data.collection || base.category || "New Arrival Collection",
+      tag: data.tag || base.tag || "Handcrafted",
+      img,
+      images,
+      _createdAt: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAt) || 0,
+      _fromDb: true
     });
   });
-  dbProducts.sort((a,b) => b.createdAt - a.createdAt);
-  products = [...fixedProducts, ...dbProducts];
+
+  dbItems.sort((a, b) => b._createdAt - a._createdAt);
+  for (const item of dbItems) {
+    const key = normKey(item.slug || item.id);
+    for (const [k, v] of merged.entries()) {
+      if (!v._fromDb && (normKey(v.id) === normKey(item.id) || (item.slug && normKey(v.slug) === normKey(item.slug)))) {
+        merged.delete(k);
+      }
+    }
+    merged.set(key, item);
+  }
+
+  products = Array.from(merged.values());
   window.products = products;
   renderProducts();
+  renderWishlist();
   if (window.marushobhaUid) { loadSharedCart(); renderCart(); }
 }, err => console.error("Error syncing Firestore products:", err));
 </script>
